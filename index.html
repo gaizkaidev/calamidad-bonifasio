@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calamidad vs Bonifasio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+        
+        body { background-color: #0f172a; font-family: 'Press Start 2P', cursive; }
+        
+        .battle-container { 
+            background-image: url('https://i.pinimg.com/originals/c3/4a/ac/c34aacdbdd7ad8b01c81d29c61508995.gif');
+            background-size: cover;
+            background-position: center;
+            border: 8px solid #334155;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .ui-layer { position: relative; z-index: 10; }
+        
+        .hp-container {
+            background: #1e293b;
+            padding: 4px;
+            border: 2px solid #475569;
+            border-radius: 6px;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
+        }
+        .hp-bar-inner {
+            height: 12px;
+            border-radius: 2px;
+            transition: width 0.5s ease-out;
+            background: linear-gradient(90deg, #3b82f6, #60a5fa);
+            box-shadow: 0 0 10px rgba(96, 165, 250, 0.6);
+        }
+        .enemy-bar-inner { background: linear-gradient(90deg, #ef4444, #f87171); box-shadow: 0 0 10px rgba(248, 113, 113, 0.6); }
+
+        .sprite-layer { position: relative; z-index: 1; }
+        .sprite { image-rendering: pixelated; transition: transform 0.2s; }
+        
+        @keyframes chicken-run {
+            0% { left: -100px; opacity: 1; }
+            100% { left: 80%; opacity: 1; }
+        }
+        .animate-chicken { animation: chicken-run 3s ease-in forwards; }
+
+        @keyframes horse-run {
+            0% { right: -150px; opacity: 1; }
+            50% { opacity: 1; }
+            100% { right: 110%; opacity: 0; }
+        }
+        .animate-horse { animation: horse-run 3s ease-in forwards; }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        .animate-shake { animation: shake 0.3s ease-in-out; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="battle-container w-full max-w-2xl rounded-xl shadow-2xl p-4 min-h-[500px]">
+        
+        <img id="chicken-sprite" src="pollazo.gif"
+             class="absolute w-32 h-32 top-64 opacity-0 z-20 pointer-events-none" alt="Pollo">
+
+        <img id="horse-sprite" src="pescando.gif"
+             class="absolute w-32 h-32 top-1/2 opacity-0 z-20 pointer-events-none" alt="Caballo">
+        
+        <!-- Enemigo -->
+        <div class="flex justify-end mr-8 mt-12 sprite-layer">
+            <img id="enemy-sprite" src="bonifasio.png" alt="Enemigo" class="w-32 h-32 sprite">
+        </div>
+        <div class="flex justify-end mr-8 mt-2 ui-layer">
+            <div class="hp-container w-48">
+                <p class="text-[8px] text-white mb-1">BONIFASIO</p>
+                <div class="w-full bg-slate-900 h-3 rounded-sm">
+                    <div id="enemy-hp-bar" class="enemy-bar-inner h-full w-full"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Jugador -->
+        <div class="flex justify-start ml-8 sprite-layer">
+            <img id="player-sprite" src="calamidad.png" alt="Jugador" class="w-32 h-32 sprite scale-125">
+        </div>
+        <div class="flex justify-start ml-8 ui-layer">
+            <div class="hp-container w-48 mb-2">
+                <p class="text-[8px] text-white mb-1">CALAMIDAD</p>
+                <div class="w-full bg-slate-900 h-3 rounded-sm">
+                    <div id="player-hp-bar" class="hp-bar-inner h-full w-full"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Log y Controles -->
+        <div class="mt-4 bg-slate-800/90 p-3 rounded-lg border-4 border-slate-700 ui-layer">
+            <div id="battle-log" class="text-white h-16 overflow-y-auto text-[10px] leading-relaxed mb-4">
+                > Un Bonifacio salvaje apareció...
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="handleAction('attack')" class="bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-lg border-b-4 border-blue-800 active:border-b-0 text-[12px]">FARLOPA</button>
+                <button onclick="handleAction('heal')" class="bg-yellow-500 hover:bg-yellow-400 text-white py-3 rounded-lg border-b-4 border-yellow-700 active:border-b-0 text-[12px]">CURAR</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let playerHP = 100;
+        let enemyHP = 100;
+        let isProcessing = false;
+
+        const log = document.getElementById('battle-log');
+        const enemyBar = document.getElementById('enemy-hp-bar');
+        const playerBar = document.getElementById('player-hp-bar');
+        const playerSprite = document.getElementById('player-sprite');
+        const enemySprite = document.getElementById('enemy-sprite');
+        const horseSprite = document.getElementById('horse-sprite');
+        const chickenSprite = document.getElementById('chicken-sprite');
+
+        function appendLog(msg) {
+            log.innerHTML += `<div class="mb-1">> ${msg}</div>`;
+            log.scrollTop = log.scrollHeight;
+        }
+
+        async function handleAction(action) {
+            if (isProcessing || playerHP <= 0 || enemyHP <= 0) return;
+            isProcessing = true;
+
+            if (action === 'attack') {
+                appendLog(`¡Calamidad se pone FINO!!`);
+                chickenSprite.classList.add('animate-chicken');
+                
+                const dmg = Math.floor(Math.random() * 15) + 10;
+                
+                setTimeout(() => {
+                    enemyHP = Math.max(0, enemyHP - dmg);
+                    enemyBar.style.width = enemyHP + '%';
+                    enemySprite.classList.add('animate-shake');
+                    appendLog(`¡Y le mete un pollazo! ${dmg} pts daño.`);
+                }, 500);
+                
+                setTimeout(() => {
+                    chickenSprite.classList.remove('animate-chicken');
+                    enemySprite.classList.remove('animate-shake');
+                    if (enemyHP > 0) enemyTurn();
+                    else {
+                        appendLog("¡Has ganado!");
+                        isProcessing = false;
+                    }
+                }, 3000);
+            } else {
+                const heal = 20;
+                playerHP = Math.min(100, playerHP + heal);
+                playerBar.style.width = playerHP + '%';
+                appendLog(`¡Calamidad se metió anfeta! +${heal} HP.`);
+                setTimeout(enemyTurn, 1000);
+            }
+        }
+
+        function enemyTurn() {
+            appendLog(`¡Bonifacio se mete caballo!`);
+            horseSprite.classList.add('animate-horse');
+            const dmg = Math.floor(Math.random() * 12) + 5;
+            
+            setTimeout(() => {
+                playerHP = Math.max(0, playerHP - dmg);
+                playerBar.style.width = playerHP + '%';
+                playerSprite.classList.add('animate-shake');
+                appendLog(`¡Y se pone a pescar! ${dmg} pts daño.`);
+            }, 600);
+
+            setTimeout(() => {
+                playerSprite.classList.remove('animate-shake');
+                horseSprite.classList.remove('animate-horse');
+                isProcessing = false;
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
